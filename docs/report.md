@@ -2,9 +2,7 @@
 
 ## 📌 Sumário Executivo
 
-Este documento descreve a implementação de uma solução completa de IA Generativa utilizando containers Docker, composta por três componentes principais: um servidor de modelos LLM (vLLM), uma API backend (FastAPI) e uma interface frontend (Flask). A solução permite autenticação de usuários, persistência de chats e geração de respostas utilizando modelos de linguagem de código aberto.
-
----
+Este documento descreve a implementação de uma solução completa de IA Generativa utilizando containers Docker, composta por três componentes principais: um servidor de modelos LLM (Ollama), uma API backend (FastAPI) e uma interface frontend (Flask). A solução permite autenticação de usuários, persistência de chats e geração de respostas utilizando modelos de linguagem de código aberto.
 
 ## 🏗️ Arquitetura da Solução
 
@@ -17,7 +15,7 @@ graph TB
             A[Frontend Container<br/>Flask - Porta 5001] --> B[Backend Container<br/>FastAPI - Porta 8000]
             B --> C[Host Gateway<br/>host.docker.internal]
         end
-        C --> D[vLLM Container<br/>NVIDIA GPU - Porta 8080]
+        C --> D[Ollama<br/>Porta 11434]
     end
     
     E[Browser/Client] --> A
@@ -37,7 +35,7 @@ sequenceDiagram
     participant User as Usuário (Browser)
     participant Frontend as Frontend (Flask)
     participant Backend as Backend (FastAPI)
-    participant vLLM as vLLM Server
+    participant Ollama as LLM Server
     
     User->>Frontend: Acessa http://localhost:5001
     Frontend-->>User: Exibe interface de login
@@ -54,8 +52,8 @@ sequenceDiagram
     
     User->>Frontend: Envia mensagem
     Frontend->>Backend: POST /generate
-    Backend->>vLLM: POST /v1/chat/completions
-    vLLM-->>Backend: Retorna resposta gerada
+    Backend->>Ollama: POST /v1/chat/completions
+    Ollama-->>Backend: Retorna resposta gerada
     Backend-->>Frontend: Retorna resposta + persiste no DB
     Frontend-->>User: Exibe resposta no chat
 ```
@@ -64,75 +62,16 @@ sequenceDiagram
 
 ## 📦 Componentes da Solução
 
-### 1. Servidor vLLM (NVIDIA Container)
+### 1. Servidor LLM (Ollama)
 
 **Responsabilidade**: Execução de modelos LLM para geração de texto
 
 **Características**:
-- Utiliza GPU NVIDIA para inferência acelerada
-- Roda fora do docker-compose (container independente)
-- Exposto na porta 8080 do host
-- Modelo: Qwen/Qwen2.5-0.5B-Instruct
+- Utiliza GPU ou CPU para inferência
+- Exposto na porta 11434 do host
+- Modelo: qwen2.5:7b-instruct
 
-**Script de Inicialização**: `start-vllm.sh`
-
-```bash
-#!/bin/bash
-set -e  # Aborta em erro
-
-CONTAINER_NAME="meu-llm-server"
-PORT=8080
-MODEL="Qwen/Qwen2.5-0.5B-Instruct"
-
-echo "🚀 Iniciando servidor LLM ($MODEL) na porta $PORT..."
-
-# Verifica se container já existe
-if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
-    echo "⚠️  Container já existe. Reiniciando..."
-    docker stop $CONTAINER_NAME 2>/dev/null || true
-    docker rm $CONTAINER_NAME 2>/dev/null || true
-fi
-
-# Executa container com melhorias
-docker run --gpus all \
-    -d \
-    -p $PORT:8000 \
-    --ipc=host \
-    --ulimit memlock=-1 --ulimit stack=67108864 \
-    -v $(pwd):/workspace \
-    -v ~/.cache/huggingface:/root/.cache/huggingface \
-    -w /workspace \
-    --name $CONTAINER_NAME \
-    --restart unless-stopped \
-    nvcr.io/nvidia/vllm:25.09-py3 \
-    python3 -m vllm.entrypoints.openai.api_server \
-        --model $MODEL \
-        --max-model-len 8192 \
-        --gpu-memory-utilization 0.90 \
-        --disable-log-requests \
-        --trust-remote-code
-
-echo "✅ Servidor iniciado como container '$CONTAINER_NAME'"
-
-# Após docker run, aguardar até API responder:
-until curl -s http://localhost:$PORT/v1/models >/dev/null 2>&1; do
-  echo "⏳ Aguardando API ficar pronta..."
-  sleep 2
-done
-echo "✅ API pronta para uso!"
-
-echo "📋 Ver logs: docker logs -f $CONTAINER_NAME"
-echo "🔍 Teste: curl http://localhost:$PORT/v1/models"
-```
-
-**Configurações Importantes**:
-- `--gpus all`: Acesso a todas as GPUs NVIDIA disponíveis
-- `--ipc=host`: Compartilhamento de memória para melhor desempenho
-- `--ulimit memlock=-1`: Sem limite de memória bloqueada
-- `-v ~/.cache/huggingface`: Cache de modelos persistente
-- `--gpu-memory-utilization 0.90`: Utilização de 90% da memória GPU
-
----
+**Script de Inicialização**: `start-ollama-server.sh`
 
 ### 2. Backend API (FastAPI Container)
 
@@ -328,7 +267,7 @@ services:
       - DATABASE_URL=sqlite:///./app.db
       - OPENAI_API_KEY=sk-...
       - CORS_ORIGINS=["http://localhost:3000","http://localhost:8000","http://localhost:8080","http://localhost:5001","http://0.0.0.0:5001","*"]
-      - MODELO_LLM=Qwen/Qwen2.5-0.5B-Instruct
+      - MODELO_LLM=qwen2.5:7b-instruct
       - LLM_SERVER_BASE_URL=http://host.docker.internal:8080/v1
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -1049,7 +988,7 @@ sudo ufw deny 8080/tcp   # vLLM (manter interno)
 
 ## 📝 Conclusão
 
-Esta solução demonstra uma arquitetura robusta e escalável para aplicações de IA Generativa utilizando containers Docker. A separação clara de responsabilidades entre os componentes (vLLM, Backend, Frontend) permite:
+Esta solução demonstra uma arquitetura robusta e escalável para aplicações de IA Generativa utilizando containers Docker. A separação clara de responsabilidades entre os componentes (vLLM/Ollama, Backend, Frontend) permite:
 
 ✅ **Facilidade de manutenção** - Cada componente pode ser atualizado independentemente  
 ✅ **Escalabilidade** - Possibilidade de escalar horizontalmente cada serviço  
