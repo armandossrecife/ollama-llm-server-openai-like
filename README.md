@@ -33,9 +33,9 @@ $ ollama-server-api-chat % ./start-all.sh
  ✔ Container mlx-backend   Started                                                                                                                                                                 0.1s 
  ✔ Container mlx-frontend  Started                                                                                                                                                                 0.2s 
 ✅ Tudo pronto!
-   Frontend: http://localhost:5001
-   Backend:  http://localhost:8000/docs
-   vLLM:     http://localhost:8080/v1/models
+   Frontend:     http://localhost:5001
+   Backend:      http://localhost:8000/docs
+   Servidor LLM: http://localhost:8080/v1/models
 ```
 
 ## Inicialização componente por componente
