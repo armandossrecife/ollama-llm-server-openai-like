@@ -74,3 +74,7 @@ docker compose logs -f
 ```bash
 docker compose ps -a
 ```
+
+## Mais detalhes
+
+Acesse [relatório técnico](https://github.com/armandossrecife/ollama-llm-server-openai-like/blob/main/docs/report.md)
